@@ -1,0 +1,133 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8
+    container_name: mingos-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: VAri@1234
+    ports:
+      - "3306:3306"
+    volumes:
+      - mingos_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pVAri@1234"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  menu-service:
+    build: ./menu-service
+    container_name: mingos-menu
+    ports:
+      - "8010:8010"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: VAri@1234
+      MYSQL_DATABASE: mingos_menu
+      MENU_SERVICE_URL: http://menu-service:8010
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+      RECIPE_SERVICE_URL: http://recipe-service:8012
+
+  inventory-service:
+    build: ./inventory-service
+    container_name: mingos-inventory
+    ports:
+      - "8011:8011"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: VAri@1234
+      MYSQL_DATABASE: mingos_inventory
+      MENU_SERVICE_URL: http://menu-service:8010
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+      RECIPE_SERVICE_URL: http://recipe-service:8012
+
+  recipe-service:
+    build: ./recipe-service
+    container_name: mingos-recipe
+    ports:
+      - "8012:8012"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: VAri@1234
+      MYSQL_DATABASE: mingos_recipe
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+
+  order-service:
+    build: ./order-service
+    container_name: mingos-order
+    ports:
+      - "8013:8013"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: VAri@1234
+      MYSQL_DATABASE: mingos_orders
+      MENU_SERVICE_URL: http://menu-service:8010
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+      RECIPE_SERVICE_URL: http://recipe-service:8012
+      ORDERS_SERVICE_URL: http://order-service:8013
+
+  analytics-service:
+    build: ./analytics-service
+    container_name: mingos-analytics
+    ports:
+      - "8014:8014"
+    depends_on:
+      menu-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+    environment:
+      MENU_SERVICE_URL: http://menu-service:8010
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+      ORDERS_SERVICE_URL: http://order-service:8013
+
+  frontend-gateway:
+    build: ./frontend-gateway
+    container_name: mingos-gateway
+    ports:
+      - "8000:8000"
+    depends_on:
+      menu-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      recipe-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      analytics-service:
+        condition: service_started
+    environment:
+      MENU_SERVICE_URL: http://menu-service:8010
+      INVENTORY_SERVICE_URL: http://inventory-service:8011
+      RECIPE_SERVICE_URL: http://recipe-service:8012
+      ORDERS_SERVICE_URL: http://order-service:8013
+      ANALYTICS_SERVICE_URL: http://analytics-service:8014
+
+volumes:
+  mingos_mysql_data:
